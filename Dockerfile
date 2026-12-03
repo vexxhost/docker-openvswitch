@@ -30,7 +30,7 @@ RUN apt-get update && \
     apt-get install --no-install-recommends -y \
         meson \
         python3-pyelftools
-ARG DPDK_VERSION=23.11.7
+ARG DPDK_VERSION=25.11.4
 ADD https://fast.dpdk.org/rel/dpdk-${DPDK_VERSION}.tar.xz /src
 RUN --network=none tar -xf /src/dpdk-${DPDK_VERSION}.tar.xz -C /src/dpdk --strip-components=1 \
         && rm /src/dpdk-${DPDK_VERSION}.tar.xz
@@ -41,7 +41,7 @@ RUN --network=none \
         --buildtype=plain \
         -Ddisable_apps="*" \
         -Denable_libs="bbdev,bitratestats,bpf,cmdline,cryptodev,dmadev,gro,gso,hash,ip_frag,latencystats,member,meter,metrics,pcapng,pdump,security,stack,vhost" \
-        -Denable_drivers="baseband/acc,bus/auxiliary,bus/pci,bus/vdev,bus/vmbus,common/iavf,common/mlx5,common/nfp,mempool/ring,net/bnxt,net/e1000,net/enic,net/failsafe,net/i40e,net/iavf,net/ice,net/ixgbe,net/mlx5,net/netvsc,net/nfp,net/qede,net/ring,net/tap,net/vdev_netvsc,net/vhost,net/virtio" \
+        -Denable_drivers="baseband/acc,bus/auxiliary,bus/pci,bus/vdev,bus/vmbus,common/mlx5,common/nfp,mempool/ring,net/bnxt,net/enic,net/failsafe,net/intel/e1000,net/intel/i40e,net/intel/iavf,net/intel/ice,net/intel/ixgbe,net/mlx5,net/netvsc,net/nfp,net/qede,net/ring,net/tap,net/vdev_netvsc,net/vhost,net/virtio" \
         -Ddefault_library=static \
         -Dcpu_instruction_set=generic \
         -Dmax_ethports=1024 \
@@ -64,7 +64,7 @@ RUN apt-get update && \
         openssl \
         python3 \
         quilt
-ARG OVS_COMMIT=6f247db425b671799a8918ed5950bb1c42e37360
+ARG OVS_COMMIT=98bb5f0d5c424d9be7eecc62a92bfac1beb278c4
 ADD https://github.com/openvswitch/ovs.git#${OVS_COMMIT} /src/ovs
 COPY patches /patches
 RUN --network=none \
