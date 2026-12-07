@@ -40,7 +40,7 @@ jobs:
             type=raw,value=${{ github.event.release.tag_name }},enable=${{ github.event_name == 'release' }}
             type=raw,value=latest,enable=${{ github.event_name == 'release' }}
       - uses: step-security/depot-setup-action@5610d396fd593367de7ed242cb6fc6c06a25bb08 # v1.7.2
-      - uses: step-security/docker-login-action@8c7b695d8738c5699a679ff5254baf0f19f20a94 # v4.6.0
+      - uses: step-security/docker-login-action@94581410a0d6e47c133c0c114034185395bf0a32 # v4.8.0
         if: ${{ github.event_name != 'pull_request' }}
         with:
           registry: ghcr.io
