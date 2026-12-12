@@ -51,7 +51,7 @@ RUN --network=none ninja -C build
 RUN --network=none meson test -C build --suite fast-tests
 RUN --network=none meson install -C build --destdir /out/dpdk
 
-FROM builder AS openvswitch
+FROM builder AS ovs-source
 WORKDIR /src/ovs
 RUN apt-get update && \
     apt-get install --no-install-recommends -y \
@@ -72,6 +72,34 @@ RUN --network=none \
     QUILT_PC=/src/.pc \
     QUILT_PATCH_OPTS="--unified -p1" \
     quilt push -a --fuzz=0 --leave-rejects
+
+# Use the oldest supported Neutron glibc and keep DPDK out of Python wheels.
+FROM ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb AS dev-build
+RUN apt-get update && \
+    apt-get install --no-install-recommends -y \
+        autoconf automake build-essential libtool pkg-config python3-dev
+WORKDIR /src/ovs
+COPY --from=ovs-source /src/ovs/ .
+RUN --network=none ./boot.sh
+RUN --network=none ./configure --prefix=/usr --disable-ssl CFLAGS='-O2 -fPIC'
+RUN --network=none \
+    make include/odp-netlink.h include/odp-netlink-macros.h lib/ovsdb-server-idl.h lib/vswitch-idl.h && \
+    make -j$(nproc) lib/libopenvswitch.la && \
+    make install-openvswitchincludeHEADERS install-openflowincludeHEADERS DESTDIR=/out && \
+    install -Dm644 lib/.libs/libopenvswitch.a /out/usr/lib/libopenvswitch.a
+
+# Link against only the exported files and catch unresolved symbols at import.
+RUN --network=none \
+    mkdir -p /tmp/ovs && \
+    cc -shared -fPIC $(python3-config --includes) -I/out/usr/include \
+        python/ovs/_json.c -L/out/usr/lib -lopenvswitch -o /tmp/ovs/_json.so && \
+    cd /tmp && \
+    python3 -c 'from ovs import _json; p = _json.Parser(); p.feed("[42]"); assert p.finish() == [42]'
+
+FROM scratch AS dev
+COPY --from=dev-build /out/ /
+
+FROM ovs-source AS openvswitch
 RUN --network=none ./boot.sh
 COPY --from=dpdk /out/dpdk /
 RUN --network=none \
@@ -84,7 +112,7 @@ RUN --network=none make -j$(nproc)
 RUN --network=none make check TESTSUITEFLAGS=-j$(nproc)
 RUN --network=none make install DESTDIR=/out/ovs
 
-FROM ${FROM}
+FROM ${FROM} AS runtime
 ARG TARGETARCH
 ARG TARGETOS
 ADD --chmod=755 https://github.com/krallin/tini/releases/download/v0.19.0/tini-${TARGETARCH} /tini
