@@ -64,7 +64,7 @@ RUN apt-get update && \
         openssl \
         python3 \
         quilt
-ARG OVS_COMMIT=6f247db425b671799a8918ed5950bb1c42e37360
+ARG OVS_COMMIT=afd0a6c522a0288e8120fe6c6c2617de4a1ca981
 ADD https://github.com/openvswitch/ovs.git#${OVS_COMMIT} /src/ovs
 COPY patches /patches
 RUN --network=none \
