@@ -30,7 +30,7 @@
       ],
       "datasourceTemplate": "git-refs",
       "depNameTemplate": "openvswitch/ovs",
-      "currentValueTemplate": "branch-3.3",
+      "currentValueTemplate": "branch-3.7",
       "packageNameTemplate": "https://github.com/openvswitch/ovs"
     },
     {
