@@ -16,7 +16,14 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  image:
+    strategy:
+      matrix:
+        include:
+          - target: runtime
+            image: openvswitch
+          - target: dev
+            image: openvswitch-dev
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -32,7 +39,7 @@ jobs:
       - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         id: meta
         with:
-          images: ghcr.io/vexxhost/openvswitch
+          images: ghcr.io/vexxhost/${{ matrix.image }}
           tags: |
             type=ref,event=branch
             type=ref,event=tag
@@ -49,7 +56,16 @@ jobs:
       - uses: depot/build-push-action@98e78adca7817480b8185f474a400b451d74e287 # v1.18.0
         with:
           context: .
+          target: ${{ matrix.target }}
           push: ${{ github.event_name != 'pull_request' }}
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  # Keep the required status check for both images.
+  build:
+    needs: image
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.image.result }}" = success
