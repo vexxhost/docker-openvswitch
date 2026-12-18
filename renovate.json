@@ -3,6 +3,10 @@
   "extends": [
     "local>vexxhost/.github"
   ],
+  "baseBranchPatterns": [
+    "$default",
+    "/^branch-.*/"
+  ],
   "prBodyDefinitions": {
     "GitHub Links": "[Compare changes](https://github.com/{{{depName}}}/compare/{{{currentDigest}}}...{{{newDigest}}})"
   },
@@ -63,14 +67,107 @@
       ]
     },
     {
+      "description": "Keep each branch on its pinned DPDK LTS line",
       "enabled": false,
       "matchDepNames": [
         "DPDK/dpdk"
       ],
-      "updateTypes": [
+      "matchUpdateTypes": [
         "major",
         "minor"
       ]
+    },
+    {
+      "description": "Automerge Open vSwitch LTS branch digest updates",
+      "matchDatasources": [
+        "git-refs"
+      ],
+      "matchDepNames": [
+        "openvswitch/ovs"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Automerge DPDK patch updates",
+      "matchDatasources": [
+        "github-tags"
+      ],
+      "matchDepNames": [
+        "DPDK/dpdk"
+      ],
+      "matchUpdateTypes": [
+        "patch",
+        "digest"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Automerge ovsinit minor and patch updates",
+      "matchDatasources": [
+        "github-tags"
+      ],
+      "matchDepNames": [
+        "vexxhost/ovsinit"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Automerge Debian point-release and digest updates",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "debian"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Keep dev-build pinned to Ubuntu 22.04 for Neutron glibc compatibility",
+      "enabled": false,
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ubuntu"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor"
+      ]
+    },
+    {
+      "description": "Automerge Ubuntu 22.04 base image digest updates",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ubuntu"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Automerge Depot GitHub Action updates after 7-day release age",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "depot/**"
+      ],
+      "minimumReleaseAge": "7 days",
+      "automerge": true
     }
   ]
 }
