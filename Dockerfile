@@ -30,7 +30,7 @@ RUN apt-get update && \
     apt-get install --no-install-recommends -y \
         meson \
         python3-pyelftools
-ARG DPDK_VERSION=23.11.7
+ARG DPDK_VERSION=23.11.8
 ADD https://fast.dpdk.org/rel/dpdk-${DPDK_VERSION}.tar.xz /src
 RUN --network=none tar -xf /src/dpdk-${DPDK_VERSION}.tar.xz -C /src/dpdk --strip-components=1 \
         && rm /src/dpdk-${DPDK_VERSION}.tar.xz
@@ -64,7 +64,7 @@ RUN apt-get update && \
         openssl \
         python3 \
         quilt
-ARG OVS_COMMIT=6f247db425b671799a8918ed5950bb1c42e37360
+ARG OVS_COMMIT=f64e1224e8d07552bea07570a435107f05bafe80
 ADD https://github.com/openvswitch/ovs.git#${OVS_COMMIT} /src/ovs
 COPY patches /patches
 RUN --network=none \
