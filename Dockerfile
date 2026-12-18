@@ -74,7 +74,7 @@ RUN --network=none \
     quilt push -a --fuzz=0 --leave-rejects
 
 # Use the oldest supported Neutron glibc and keep DPDK out of Python wheels.
-FROM ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb AS dev-build
+FROM ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f AS dev-build
 RUN apt-get update && \
     apt-get install --no-install-recommends -y \
         autoconf automake build-essential libtool pkg-config python3-dev
