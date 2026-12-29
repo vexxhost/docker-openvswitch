@@ -1,0 +1,113 @@
+From 87ec7e56c4499a71c383e35454c362ba1f4cfc99 Mon Sep 17 00:00:00 2001
+From: Bekei Park <forq999@iteasy.co.kr>
+Date: Mon, 14 Dec 2026 16:43:20 +1100
+Subject: [PATCH] ofproto-dpif: Fix race on the datapath meter ID pool.
+
+The main thread allocates datapath meter IDs in meter_set(), while a
+deferred RCU callback returns them to the same ID pool. The pool is
+not thread-safe, so concurrent updates can corrupt it and crash
+ovs-vswitchd.
+
+Protect the pool with a mutex and annotate it with OVS_GUARDED. Keep
+returning IDs to the pool only after deleting the corresponding
+datapath meter.
+
+Fixes: 333ad77dbd13 ("ofproto-dpif: Add 'meter_ids' to backer")
+Assisted-by: Claude Opus 5.5, Claude Code
+Signed-off-by: Bekei Park <forq999@iteasy.co.kr>
+Signed-off-by: Ilya Maximets <i.maximets@ovn.org>
+(cherry picked from commit 104fb9447c11cf48de40476f20c94d56f24f9609)
+---
+ ofproto/ofproto-dpif.c | 25 ++++++++++++++++++++-----
+ ofproto/ofproto-dpif.h |  3 ++-
+ 2 files changed, 22 insertions(+), 6 deletions(-)
+
+diff --git a/ofproto/ofproto-dpif.c b/ofproto/ofproto-dpif.c
+index 8f7f281d1..8e864b6b6 100644
+--- a/ofproto/ofproto-dpif.c
++++ b/ofproto/ofproto-dpif.c
+@@ -208,6 +208,11 @@ COVERAGE_DEFINE(rev_flow_table);
+ COVERAGE_DEFINE(rev_mac_learning);
+ COVERAGE_DEFINE(rev_mcast_snooping);
+ 
++/* Protects the 'meter_ids' pools of all backers.  Datapath meter ids are
++ * allocated by the main thread in meter_set(), but freed by the RCU thread in
++ * free_meter_id(). */
++static struct ovs_mutex meter_ids_mutex = OVS_MUTEX_INITIALIZER;
++
+ /* All existing ofproto_backer instances, indexed by ofproto->up.type. */
+ struct shash all_dpif_backers = SHASH_INITIALIZER(&all_dpif_backers);
+ 
+@@ -717,7 +722,9 @@ close_dpif_backer(struct dpif_backer *backer, bool del)
+         dpif_delete(backer->dpif);
+     }
+     dpif_close(backer->dpif);
++    ovs_mutex_lock(&meter_ids_mutex);
+     id_pool_destroy(backer->meter_ids);
++    ovs_mutex_unlock(&meter_ids_mutex);
+     ct_zone_config_uninit(backer);
+     free(backer);
+ }
+@@ -833,11 +840,13 @@ open_dpif_backer(const char *type, struct dpif_backer **backerp)
+     /* Manage Datapath meter IDs if supported. */
+     struct ofputil_meter_features features;
+     dpif_meter_get_features(backer->dpif, &features);
++    ovs_mutex_lock(&meter_ids_mutex);
+     if (features.max_meters) {
+         backer->meter_ids = id_pool_create(0, features.max_meters);
+     } else {
+         backer->meter_ids = NULL;
+     }
++    ovs_mutex_unlock(&meter_ids_mutex);
+ 
+     ct_zone_config_init(backer);
+ 
+@@ -6830,12 +6839,16 @@ meter_set(struct ofproto *ofproto_, ofproto_meter_id *meter_id,
+ 
+     /* Provider ID unknown. Use backer to allocate a new DP meter */
+     if (meter_id->uint32 == UINT32_MAX) {
+-        if (!ofproto->backer->meter_ids) {
+-            return OFPERR_OFPMMFC_OUT_OF_METERS; /* Meters not supported. */
+-        }
++        bool allocated;
+ 
+-        if(!id_pool_alloc_id(ofproto->backer->meter_ids, &meter_id->uint32)) {
+-            return OFPERR_OFPMMFC_OUT_OF_METERS; /* Can't allocate meter. */
++        ovs_mutex_lock(&meter_ids_mutex);
++        allocated = ofproto->backer->meter_ids
++                    && id_pool_alloc_id(ofproto->backer->meter_ids,
++                                        &meter_id->uint32);
++        ovs_mutex_unlock(&meter_ids_mutex);
++        if (!allocated) {
++            /* Meters not supported or can't allocate meter. */
++            return OFPERR_OFPMMFC_OUT_OF_METERS;
+         }
+     }
+ 
+@@ -6881,7 +6894,9 @@ free_meter_id(struct free_meter_id_args *args)
+     struct ofproto_dpif *ofproto = args->ofproto;
+ 
+     dpif_meter_del(ofproto->backer->dpif, args->meter_id, NULL, 0);
++    ovs_mutex_lock(&meter_ids_mutex);
+     id_pool_free_id(ofproto->backer->meter_ids, args->meter_id.uint32);
++    ovs_mutex_unlock(&meter_ids_mutex);
+     free(args);
+ }
+ 
+diff --git a/ofproto/ofproto-dpif.h b/ofproto/ofproto-dpif.h
+index c28c16c55..4252a1867 100644
+--- a/ofproto/ofproto-dpif.h
++++ b/ofproto/ofproto-dpif.h
+@@ -252,7 +252,8 @@ struct dpif_backer {
+     bool recv_set_enable; /* Enables or disables receiving packets. */
+ 
+     /* Meter. */
+-    struct id_pool *meter_ids;     /* Datapath meter allocation. */
++    struct id_pool *meter_ids OVS_GUARDED; /* Datapath meter allocation.
++                                            * Guarded by 'meter_ids_mutex'. */
+ 
+     /* Connection tracking. */
+     struct id_pool *tp_ids;             /* Datapath timeout policy id
+-- 
+2.43.0
+

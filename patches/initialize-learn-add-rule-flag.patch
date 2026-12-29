@@ -1,0 +1,112 @@
+From 3dbee4f754cad32f9f29dc141c299b8692bb1f52 Mon Sep 17 00:00:00 2001
+From: Mike Ovsiannikov <mike.ovsiannikov@nutanix.com>
+Date: Wed, 23 Oct 2024 21:12:44 +0000
+Subject: [PATCH] ofproto/ofproto: Initialize learn add rule flag.
+
+Initialize learn_adds_rule in order to prevent
+crash in ofproto_flow_mod_learn_finish() due to
+being invoked with uninitialized rules
+collections.
+
+Here is the stack trace of the failure / segmentation fault:
+
+orig_ofproto=orig_ofproto@entry=0x1d39220) at ofproto/ofproto-provider.h:509
+xcache=<optimized out>, stats=0x7fff8e76eb10) at ofproto/ofproto-dpif.c:4966
+ofproto/ofproto-dpif.c:5811
+oh=<optimized out>) at ofproto/ofproto.c:3851
+oh=<optimized out>, ofconn=0x20689a0) at ofproto/ofproto.c:8823
+<handle_openflow>, ofconn=0x20689a0) at ofproto/connmgr.c:1329
+handle_openflow=handle_openflow@entry=0x7f33b423e560 <handle_openflow>) at
+ofproto/connmgr.c:356
+vswitchd/ovs-vswitchd.c:132
+
+The learn.ofm structure appears to be valid at this point, except that learn_adds_rule and
+old_rules new_rules fields does not appear to be initialized:
+
+(gdb) p entry->learn.ofm[0]
+$3 = {
+ temp_rule = 0x15fb520,
+ criteria = {
+   table_id = 1 '\001',
+   cr = {
+     node = {
+       prev = 0x15bd570,
+       next = {
+         p = 0x15bd570
+       }
+     },
+     priority = 31,
+     cls_match = {
+       p = 0x0
+     },
+     match = {
+       {
+         {
+           flow = 0x21b77a0,
+           mask = 0x21b77d0
+         },
+         flows = {0x21b77a0, 0x21b77d0}
+       },
+       tun_md = 0x0
+     }
+   },
+   version = 18446744073709551614,
+   cookie = 0,
+   cookie_mask = 0,
+   out_port = 65535,
+   out_group = 4294967295,
+   include_hidden = false,
+   include_readonly = false
+ },
+ conjs = 0x0,
+ n_conjs = 0,
+ command = 2,
+ modify_cookie = true,
+ modify_may_add_flow = true,
+ modify_keep_counts = true,
+ event = 492535614,
+ table_id = 1 '\001',
+ version = 492535619,
+ learn_adds_rule = 2,
+ old_rules = {
+   collection = {
+     objs = 0x1,
+     n = 492535617,
+     capacity = 5,
+     stub = {0x1d5b7f41, 0x30, 0x0, 0x0, 0x0}
+   }
+ },
+ new_rules = {
+   collection = {
+     objs = 0x0,
+     n = 0,
+     capacity = 0,
+     stub = {0x0, 0x0, 0x0, 0x600000000, 0x0}
+   }
+ }
+}
+
+Signed-off-by: Mike Ovsiannikov <mike.ovsiannikov@nutanix.com>
+Signed-off-by: Aaron Conole <aconole@redhat.com>
+(cherry picked from commit 9fa73098c439f18b0142632f9adf9ce4d6eac1fd)
+---
+ ofproto/ofproto.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/ofproto/ofproto.c b/ofproto/ofproto.c
+index bbcabdf02..00916d0af 100644
+--- a/ofproto/ofproto.c
++++ b/ofproto/ofproto.c
+@@ -8224,6 +8224,9 @@ ofproto_flow_mod_init(struct ofproto *ofproto, struct ofproto_flow_mod *ofm,
+     ofm->n_conjs = 0;
+     ofm->table_id = fm->table_id;
+ 
++    /* Initialize flag used by ofproto_dpif_xcache_execute(). */
++    ofm->learn_adds_rule = false;
++
+     bool check_buffer_id = false;
+ 
+     switch (ofm->command) {
+-- 
+2.43.0
+
